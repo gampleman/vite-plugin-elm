@@ -7,7 +7,7 @@ import { acquireLock } from './mutex.js'
 import { parseOptions } from './pluginOptions.js'
 import { compile } from './compiler.js'
 
-const trimDebugMessage = (code: string): string => code.replace(/(console\.warn\('Compiled in DEBUG mode)/, '// $1')
+const trimDebugMessage = (code: string): string => code.replace(/(console\.warn\('Compiled in DE(?:BUG|V) mode)/, '// $1')
 const viteProjectPath = (dependency: string) => `/${relative(process.cwd(), dependency)}`
 
 const parseImportId = (id: string) => {

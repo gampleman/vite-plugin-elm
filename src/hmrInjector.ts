@@ -140,6 +140,7 @@ if (import.meta.hot) {
     while (containerNode.lastChild) {
       containerNode.removeChild(containerNode.lastChild)
     }
+    delete containerNode.elmTree
 
     const m = getAt(instance.path.split('.'), Elm)
     if (m) {
@@ -270,8 +271,7 @@ if (import.meta.hot) {
         const newModel = initialStateTuple.a
 
         if (JSON.stringify(newModel.state?.a ? newModel.state.a : newModel) !== swappingInstance.initialState) {
-          console.log("[vite-plugin-elm] Initial state seems to be updated. Refreshes page")
-          import.meta.hot.invalidate()
+          console.log("[vite-plugin-elm] Initial state shape changed, will attempt swap anyway")
         }
 
         if (typeof elmSymbol("elm$browser$Browser$application") !== "undefined" && typeof elmSymbol("elm$browser$Browser$Navigation") !== "undefined") {
@@ -314,7 +314,9 @@ if (import.meta.hot) {
         try {
           result = stepperBuilder(sendToApp, model)
         } catch (e) {
-          throw new Error("[vite-plugin-elm] Hot-swapping " + instance.path + " is not possible, please reload page. Error: " + e.message)
+          console.warn("[vite-plugin-elm] Hot-swapping " + instance.path + " failed, reloading page. Error: " + e.message)
+          import.meta.hot.invalidate()
+          return (nextModel, isSync) => {}
         }
       } else {
         result = stepperBuilder(sendToApp, model)
@@ -367,9 +369,11 @@ if (import.meta.hot) {
 // https://github.com/klazuka/elm-hot/blob/master/src/inject.js#L16
 const hotFixForElmHotNavKey = (esm: string): string => {
   const hotFixForMissingKey = 'function() { key.a(onUrlChange(_Browser_getUrl())); };'
-  return esm.includes('elm$browser$Browser$application')
-    ? esm.replace(hotFixForMissingKey, `${hotFixForMissingKey}\n\tkey['elm-hot-nav-key'] = true;\n`)
-    : esm
+  const hotFixPattern = /var\s+key\s*=\s*function\s*\(\)\s*\{\s*key\.\w+\(\s*onUrlChange\(\s*_Browser_getUrl\(\)\s*\)\s*\);\s*\};/
+  if (!esm.includes('elm$browser$Browser$application') && !esm.includes('$elm$browser$Browser$application')) return esm
+  const patched = esm.replace(hotFixForMissingKey, `${hotFixForMissingKey}\n\tkey['elm-hot-nav-key'] = true;\n`)
+  if (patched !== esm) return patched
+  return esm.replace(hotFixPattern, (match) => `${match}\n\tkey['elm-hot-nav-key'] = true;\n`)
 }
 
 export const injectHMR = (compiledESM: string, dependencies: string[]): string =>
